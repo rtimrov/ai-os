@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Lint
+        run: |
+          python -m pip install ruff==0.15.9
+          ruff check src adapters/telegram/src tests scripts
+          python -m compileall -q src adapters/telegram/src tests scripts
+
+      - name: Tests
+        run: PYTHONPATH=src:adapters/telegram/src python -m unittest discover -s tests -v
+
+      - name: Secret scan
+        run: python scripts/scan_secrets.py
+
+      - name: Dependency audit
+        run: |
+          python -m pip install pip-audit
+          python -m pip_audit -r adapters/telegram/requirements.txt
+
+      - name: Quickstart from the installed package
+        run: sh scripts/smoke_quickstart.sh
+
+      - name: Vault smoke and demo
+        run: |
+          PYTHONPATH=src python -m workos init --vault "$RUNNER_TEMP/vault"
+          PYTHONPATH=src python -m workos validate --vault "$RUNNER_TEMP/vault"
+          PYTHONPATH=src python -m workos validate --vault examples/demo-vault
